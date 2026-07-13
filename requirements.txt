@@ -1,0 +1,35 @@
+# Core
+numpy>=1.24,<2.0
+scipy>=1.11
+pandas>=2.0
+Pillow>=10.0
+tqdm>=4.66
+pyyaml>=6.0
+scikit-learn>=1.3
+
+# Audio
+soundfile>=0.12
+librosa>=0.10
+
+# Vision / face (lightweight path first; deep models optional)
+opencv-python-headless>=4.8
+
+# Deep learning (CPU-friendly wheels work fine locally)
+torch>=2.1
+torchaudio>=2.1
+torchvision>=0.16
+
+# Face embeddings & attributes
+# insightface pulls onnxruntime; keep optional-friendly for toy runs
+insightface>=0.7.3
+onnxruntime>=1.16
+
+# Voice embeddings (ECAPA-TDNN)
+speechbrain>=1.0
+
+# Evaluation & plotting
+matplotlib>=3.8
+seaborn>=0.13
+
+# EXIF / metadata
+piexif>=1.1

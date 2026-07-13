@@ -1,0 +1,25 @@
+# Toy dataset defaults — keep tiny for laptop runs
+toy_dataset:
+  n_identities: 100
+  n_fake_per_real: 1
+  image_size: 112
+  audio_sr: 16000
+  audio_duration_sec: 2.0
+  seed: 42
+  output_dir: data/toy
+
+# Feature extraction
+features:
+  face_embedding_dim: 512
+  voice_embedding_dim: 192
+  metadata_dim: 32
+  cache_dir: data/processed/features
+
+# Fusion MLP (shallow — trains in seconds on CPU)
+fusion:
+  hidden_dims: [256, 64]
+  dropout: 0.2
+  lr: 0.001
+  epochs: 30
+  batch_size: 32
+  seed: 42
