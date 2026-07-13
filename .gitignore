@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Experiment artifacts & local data (regenerate with scripts)
+data/raw/
+data/processed/
+data/toy/
+experiments/runs/
+experiments/figures/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.h5
+
+# Model caches
+.cache/
+insightface/
+speechbrain_pretrained/
+pretrained_models/
+~/.cache/torch/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Logs / env
+*.log
+.env
+.secrets
