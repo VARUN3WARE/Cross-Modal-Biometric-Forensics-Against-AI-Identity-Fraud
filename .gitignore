@@ -45,3 +45,6 @@ pretrained_models/
 *.log
 .env
 .secrets
+
+# Local planning / private notes (never commit)
+local-dev/
