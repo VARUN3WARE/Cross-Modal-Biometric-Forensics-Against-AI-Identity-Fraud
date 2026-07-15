@@ -23,3 +23,6 @@ fusion:
   epochs: 30
   batch_size: 32
   seed: 42
+  train_ratio: 0.7
+  val_ratio: 0.15
+
