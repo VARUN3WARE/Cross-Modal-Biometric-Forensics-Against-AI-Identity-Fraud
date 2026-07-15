@@ -26,8 +26,8 @@ We build a **Cross-Modal Consistency Network**:
 └── src/
     ├── toy_dataset_generator.py
     ├── feature_extraction.py
-    ├── models/           # fusion MLP (coming next)
-    ├── fusion/           # training / evaluation
+    ├── models/           # fusion MLP
+    ├── fusion/           # training / evaluation / ablations
     └── utils/
 ```
 
@@ -38,18 +38,24 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# Build the toy dataset (~100 real + 100 inconsistent pairs)
+# 1) Build the toy dataset (~100 real + 100 inconsistent pairs)
 python scripts/generate_toy_dataset.py
 
-# Extract multimodal features
+# 2) Extract multimodal features (InsightFace / SpeechBrain when available;
+#    CPU-safe fallbacks otherwise)
 python scripts/extract_features.py
+
+# 3) Train fusion ablations and write ROC / metrics
+python scripts/train_fusion.py
 ```
+
+Outputs land under `experiments/runs/<timestamp>/` and `experiments/figures/<timestamp>/`.
 
 > **Note:** This repo uses a **toy dataset** by design. We do **not** pull full CelebA / VoxCeleb. The generator creates lightweight face images and audio clips so the full pipeline runs on a laptop without multi-GB downloads.
 
 ## Evaluation
 
-Compare modality ablations:
+Compare modality ablations on the same split:
 
 | Setting              | Metrics      |
 |----------------------|--------------|
@@ -62,8 +68,8 @@ Compare modality ablations:
 - [x] Project scaffold  
 - [x] Toy dataset generator  
 - [x] Feature extraction (ArcFace / ECAPA with laptop fallbacks)  
-- [ ] Fusion MLP + training loop  
-- [ ] Ablation study + ROC/AUC reporting  
+- [x] Fusion MLP + training loop  
+- [x] Ablation study + ROC/AUC reporting  
 
 ## Citation
 
