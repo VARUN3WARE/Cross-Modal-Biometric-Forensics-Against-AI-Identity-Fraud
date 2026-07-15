@@ -61,7 +61,7 @@ Compare modality ablations:
 
 - [x] Project scaffold  
 - [x] Toy dataset generator  
-- [ ] Feature extraction (ArcFace + ECAPA-TDNN)  
+- [x] Feature extraction (ArcFace / ECAPA with laptop fallbacks)  
 - [ ] Fusion MLP + training loop  
 - [ ] Ablation study + ROC/AUC reporting  
 
