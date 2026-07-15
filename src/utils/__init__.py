@@ -12,7 +12,8 @@ import yaml
 
 def project_root() -> Path:
     """Return the repository root (parent of ``src/``)."""
-    return Path(__file__).resolve().parents[1]
+    # src/utils/__init__.py → parents[0]=utils, [1]=src, [2]=repo
+    return Path(__file__).resolve().parents[2]
 
 
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
