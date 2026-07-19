@@ -113,15 +113,40 @@ class FaceEncoder:
         std_rgb = arr.std(axis=(0, 1)).astype(np.float32) / 255.0
         raw = np.concatenate([flat, hist, mean_rgb, std_rgb])
         emb = _pad_or_trim(_l2_normalize(raw), self.embedding_dim)
-
-        # Rough attribute proxies from brightness / red channel (toy only)
-        brightness = float(arr.mean() / 255.0)
-        redness = float(arr[..., 0].mean() / 255.0)
-        attrs = {
-            "gender": 1.0 if redness > 0.45 else 0.0,
-            "age_norm": float(np.clip(0.2 + (1.0 - brightness) * 0.5, 0.18, 0.75)),
-        }
+        attrs = self._face_attrs_from_pixels(arr)
         return emb, attrs
+
+    @staticmethod
+    def _face_attrs_from_pixels(arr: np.ndarray) -> dict[str, float]:
+        """
+        Recover gender / age from the central skin region of a rendered face.
+
+        Gender lives on the warmth axis (R - B); age on overall brightness.
+        Heavily augmented faces (channel scramble / blur) yield unreliable
+        readings by design, which is itself an inconsistency signal.
+        """
+        h, w = arr.shape[:2]
+        # Sample the two cheeks (skin only) — avoids eyes / nose / mouth so the
+        # subtle age→brightness cue is not swamped by facial features.
+        r0, r1 = int(h * 0.46), int(h * 0.60)
+        left = arr[r0:r1, int(w * 0.24):int(w * 0.40), :].reshape(-1, 3)
+        right = arr[r0:r1, int(w * 0.60):int(w * 0.76), :].reshape(-1, 3)
+        patch = np.concatenate([left, right], axis=0).astype(np.float32)
+        if patch.size == 0:
+            patch = arr.reshape(-1, 3).astype(np.float32)
+
+        mean_rgb = patch.mean(axis=0)
+        warmth = float(mean_rgb[0] - mean_rgb[2])  # R - B
+        brightness = float(mean_rgb.mean())
+
+        # Warmth threshold sits between the male (~22) and female (~80) skin tones.
+        gender = 1.0 if warmth >= 50.0 else 0.0
+
+        # Invert the generator's age→brightness relation with a gender-aware baseline.
+        base_bright = 177.0 if gender == 1.0 else 155.0
+        est_age = 30.0 + (base_bright - brightness) / 0.8
+        age_norm = float(np.clip(est_age / 100.0, 0.18, 0.75))
+        return {"gender": gender, "age_norm": age_norm, "warmth": warmth}
 
 
 # ---------------------------------------------------------------------------
@@ -261,6 +286,15 @@ def encode_metadata(meta_path: Path, dim: int = 32) -> np.ndarray:
     return _pad_or_trim(raw, dim)
 
 
+def metadata_attrs(meta_path: Path) -> dict[str, float]:
+    """Gender / age asserted by the metadata (used for cross-modal mismatch cues)."""
+    data = json.loads(meta_path.read_text(encoding="utf-8"))
+    return {
+        "gender": _gender_to_float(str(data.get("gender", "male"))),
+        "age_norm": float(data.get("age", 30)) / 100.0,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Pair-level extraction
 # ---------------------------------------------------------------------------
@@ -277,6 +311,8 @@ class ExtractedPair:
     face_age: float
     voice_gender: float
     voice_age: float
+    meta_gender: float
+    meta_age: float
 
 
 class FeatureExtractor:
@@ -294,9 +330,11 @@ class FeatureExtractor:
         self.voice = VoiceEncoder(self.voice_dim)
 
     def extract_pair(self, row: pd.Series, toy_root: Path) -> ExtractedPair:
+        meta_file = toy_root / row["meta_path"]
         face_emb, face_attrs = self.face.encode(toy_root / row["face_path"])
         voice_emb, voice_attrs = self.voice.encode(toy_root / row["audio_path"])
-        meta_emb = encode_metadata(toy_root / row["meta_path"], dim=self.meta_dim)
+        meta_emb = encode_metadata(meta_file, dim=self.meta_dim)
+        meta_attr = metadata_attrs(meta_file)
 
         # Prefer attribute stats from encoders; fall back to manifest labels
         face_gender = face_attrs.get("gender", _gender_to_float(row.get("face_gender", "male")))
@@ -315,6 +353,8 @@ class FeatureExtractor:
             face_age=float(face_age),
             voice_gender=float(voice_gender),
             voice_age=float(voice_age),
+            meta_gender=float(meta_attr["gender"]),
+            meta_age=float(meta_attr["age_norm"]),
         )
 
     def extract_manifest(
@@ -355,6 +395,7 @@ class FeatureExtractor:
             meta_emb=bundle["meta_emb"],
             face_attrs=bundle["face_attrs"],
             voice_attrs=bundle["voice_attrs"],
+            meta_attrs=bundle["meta_attrs"],
             labels=bundle["labels"],
             pair_ids=np.asarray(bundle["pair_ids"]),
             pair_types=np.asarray(bundle["pair_types"]),
@@ -381,6 +422,7 @@ class FeatureExtractor:
             "meta_emb": np.stack([r.meta_emb for r in records]),
             "face_attrs": np.stack([[r.face_gender, r.face_age] for r in records]).astype(np.float32),
             "voice_attrs": np.stack([[r.voice_gender, r.voice_age] for r in records]).astype(np.float32),
+            "meta_attrs": np.stack([[r.meta_gender, r.meta_age] for r in records]).astype(np.float32),
             "labels": np.asarray([r.label for r in records], dtype=np.int64),
             "pair_ids": [r.pair_id for r in records],
             "pair_types": [r.pair_type for r in records],
