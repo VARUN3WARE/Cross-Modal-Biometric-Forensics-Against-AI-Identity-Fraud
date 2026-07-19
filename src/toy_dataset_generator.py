@@ -117,13 +117,16 @@ def build_identities(n: int, seed: int) -> list[IdentityProfile]:
 
 def _skin_tone(gender: Gender, age: int, rng: np.random.Generator) -> tuple[int, int, int]:
     """Rough RGB skin tone biased by gender/age for visual diversity."""
+    # Gender is encoded on a warmth axis (R - B): female warm/pink, male cool/olive.
+    # Age is encoded as an overall brightness drop. Both are strong enough that a
+    # pixel-level predictor can recover them from a clean face's central region.
     base = {
-        "female": np.array([210, 170, 145], dtype=float),
-        "male": np.array([185, 145, 120], dtype=float),
+        "female": np.array([222, 168, 142], dtype=float),  # R-B ≈ 80
+        "male": np.array([168, 150, 146], dtype=float),     # R-B ≈ 22
     }[gender]
-    # Older → slightly darker / less saturated
-    age_shift = (age - 30) * 0.4
-    noise = rng.normal(0, 12, size=3)
+    # Older → uniformly darker (preserves the warmth axis used for gender)
+    age_shift = (age - 30) * 0.8
+    noise = rng.normal(0, 6, size=3)
     rgb = np.clip(base - age_shift + noise, 40, 245).astype(int)
     return int(rgb[0]), int(rgb[1]), int(rgb[2])
 
@@ -322,6 +325,35 @@ def _pick_age_mismatch(age: int, pool: list[IdentityProfile], rng: random.Random
     return rng.choice(candidates if candidates else pool)
 
 
+def _write_tampered_metadata(
+    original_meta: Path,
+    donor: IdentityProfile,
+    out_path: Path,
+) -> None:
+    """
+    Clone an identity's metadata but swap the forensic fields to a donor's.
+
+    Face and voice stay consistent with each other; only the metadata
+    (camera, PRNU, embedded gender/age) points at a different person — an
+    inconsistency visible solely to the metadata branch.
+    """
+    data = json.loads(original_meta.read_text(encoding="utf-8"))
+    donor_meta = build_metadata(donor, data["face_file"], data["audio_file"])
+    data.update(
+        {
+            "camera_model": donor_meta["camera_model"],
+            "iso": donor_meta["iso"],
+            "focal_length_mm": donor_meta["focal_length_mm"],
+            "exposure_time": donor_meta["exposure_time"],
+            "gender": donor.gender,
+            "age": donor.age,
+            "prnu_fingerprint": donor_meta["prnu_fingerprint"],
+            "tampered_from": donor.identity_id,
+        }
+    )
+    out_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
 def write_identity_assets(
     identities: list[IdentityProfile],
     out_dir: Path,
@@ -376,13 +408,15 @@ def build_pairs(
     Construct balanced real / fake pair records.
 
     Fake strategies (cycled):
-      1. gender_swap  — voice from opposite gender
-      2. age_swap     — voice from far-different age
-      3. face_augment — heavily augmented face + original voice/meta
+      1. gender_swap     — voice from opposite gender
+      2. age_swap        — voice from far-different age
+      3. face_augment    — heavily augmented / mismatched face
+      4. metadata_tamper — consistent face+voice, but metadata from another person
     """
     rng = random.Random(seed + 7)
     pairs: list[PairRecord] = []
     aug_dir = ensure_dir(out_dir / "faces_augmented")
+    tampered_meta_dir = ensure_dir(out_dir / "metadata_tampered")
 
     # --- Real pairs ---
     for profile in identities:
@@ -405,7 +439,7 @@ def build_pairs(
         )
 
     # --- Fake / inconsistent pairs ---
-    strategies = ["gender_swap", "age_swap", "face_augment"]
+    strategies = ["gender_swap", "age_swap", "face_augment", "metadata_tamper"]
     fake_idx = 0
     for profile in identities:
         for k in range(n_fake_per_real):
@@ -430,12 +464,20 @@ def build_pairs(
                 voice_gender, voice_age = donor.gender, donor.age
                 notes = f"voice from {donor.identity_id} (age mismatch)"
 
-            else:  # face_augment
+            elif strategy == "face_augment":
                 aug_img = synthesize_face(profile, size=image_size, augment=True)
                 aug_path = aug_dir / f"{profile.identity_id}_aug_{k}.png"
                 aug_img.save(aug_path)
                 face_p = aug_path
                 notes = "heavily augmented / mismatched face"
+
+            else:  # metadata_tamper
+                donors = [x for x in identities if x.identity_id != profile.identity_id]
+                donor = rng.choice(donors if donors else identities)
+                tampered_path = tampered_meta_dir / f"{profile.identity_id}_meta_{k}.json"
+                _write_tampered_metadata(paths[profile.identity_id]["meta"], donor, tampered_path)
+                meta_p = tampered_path
+                notes = f"metadata swapped from {donor.identity_id}"
 
             pairs.append(
                 PairRecord(
