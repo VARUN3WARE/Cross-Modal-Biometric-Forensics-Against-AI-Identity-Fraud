@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 import torch
+from sklearn.metrics import roc_auc_score
 from torch import nn
 from torch.utils.data import DataLoader
 
@@ -75,6 +76,7 @@ def train_fusion_mlp(
     hidden_dims: list[int] | tuple[int, ...] = (256, 64),
     dropout: float = 0.2,
     lr: float = 1e-3,
+    weight_decay: float = 1e-4,
     epochs: int = 30,
     batch_size: int = 32,
     seed: int = 42,
@@ -87,7 +89,7 @@ def train_fusion_mlp(
     input_dim = int(x_train.shape[1])
 
     model = FusionMLP(input_dim=input_dim, hidden_dims=hidden_dims, dropout=dropout).to(device_t)
-    optimizer = torch.optim.Adam(model.parameters(), lr=lr)
+    optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
     criterion = nn.BCEWithLogitsLoss()
     train_loader = DataLoader(
         PairFeatureDataset(x_train, y_train),
@@ -96,8 +98,14 @@ def train_fusion_mlp(
     )
 
     history: list[dict[str, float]] = []
-    best_val_acc = -1.0
+    best_score = -np.inf
     best_state: dict[str, Any] | None = None
+
+    def val_auc() -> float:
+        if len(x_val) == 0 or len(np.unique(y_val)) < 2:
+            return float("nan")
+        probs = predict_proba(model, x_val, device_t, batch_size=batch_size)
+        return float(roc_auc_score(y_val, probs))
 
     for epoch in range(1, epochs + 1):
         model.train()
@@ -116,30 +124,32 @@ def train_fusion_mlp(
 
         train_loss = running / max(n, 1)
         val_loss, val_acc = eval_loss_acc(model, x_val, y_val, device_t, batch_size=batch_size)
+        v_auc = val_auc()
         history.append(
             {
                 "epoch": float(epoch),
                 "train_loss": train_loss,
                 "val_loss": val_loss,
                 "val_acc": val_acc,
+                "val_auc": v_auc,
             }
         )
 
-        # Prefer higher val acc; break ties with lower val loss
-        score = val_acc if not np.isnan(val_acc) else -1.0
-        if score > best_val_acc or (
-            score == best_val_acc and best_state is not None and val_loss < best_state.get("val_loss", 1e9)
-        ):
-            best_val_acc = score
+        # Select on validation AUC (stable on tiny sets); fall back to -val_loss.
+        score = v_auc if not np.isnan(v_auc) else -val_loss
+        if score > best_score:
+            best_score = score
             best_state = {
                 "epoch": epoch,
                 "val_acc": val_acc,
                 "val_loss": val_loss,
+                "val_auc": v_auc,
                 "model_state": {k: v.detach().cpu().clone() for k, v in model.state_dict().items()},
             }
 
     if best_state is not None:
         model.load_state_dict(best_state["model_state"])
+    best_val_acc = best_state["val_acc"] if best_state else float("nan")
 
     if checkpoint_path is not None:
         ckpt = Path(checkpoint_path)

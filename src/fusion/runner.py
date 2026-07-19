@@ -67,6 +67,7 @@ def run_ablations(
     hidden_dims = list(fusion_cfg.get("hidden_dims", [256, 64]))
     dropout = float(fusion_cfg.get("dropout", 0.2))
     lr = float(fusion_cfg.get("lr", 1e-3))
+    weight_decay = float(fusion_cfg.get("weight_decay", 1e-4))
     n_epochs = int(epochs if epochs is not None else fusion_cfg.get("epochs", 30))
     batch_size = int(fusion_cfg.get("batch_size", 32))
     train_ratio = float(fusion_cfg.get("train_ratio", 0.7))
@@ -102,6 +103,7 @@ def run_ablations(
             hidden_dims=hidden_dims,
             dropout=dropout,
             lr=lr,
+            weight_decay=weight_decay,
             epochs=n_epochs,
             batch_size=batch_size,
             seed=seed,
