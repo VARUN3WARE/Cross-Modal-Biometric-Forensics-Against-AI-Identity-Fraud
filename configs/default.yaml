@@ -1,6 +1,6 @@
 # Toy dataset defaults — keep tiny for laptop runs
 toy_dataset:
-  n_identities: 100
+  n_identities: 200
   n_fake_per_real: 1
   image_size: 112
   audio_sr: 16000
@@ -18,9 +18,10 @@ features:
 # Fusion MLP (shallow — trains in seconds on CPU)
 fusion:
   hidden_dims: [256, 64]
-  dropout: 0.2
+  dropout: 0.3
   lr: 0.001
-  epochs: 30
+  weight_decay: 0.0005
+  epochs: 40
   batch_size: 32
   seed: 42
   train_ratio: 0.7
